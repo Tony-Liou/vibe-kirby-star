@@ -33,9 +33,11 @@ internal sealed class RainbowScene
     ];
 
     private readonly Color?[] _pixels;
+    private readonly RainbowWake _wake;
     private readonly int _width;
     private readonly int _height;
     private readonly int _scale;
+    private readonly double _waveBoost;
     private readonly int _spriteWidth;
     private readonly int _spriteHeight;
     private int _riderX;
@@ -45,11 +47,13 @@ internal sealed class RainbowScene
     private double _seconds;
     private double _starDrift;
 
-    public RainbowScene(int width, int height)
+    public RainbowScene(int width, int height, RainbowWake wake)
     {
+        _wake = wake;
         _width = Math.Max(0, width);
         _height = Math.Max(0, height);
         _scale = Math.Clamp(Math.Min(_width / 90, _height / 66), 1, 3);
+        _waveBoost = Math.Min(16 * _scale, _height * 0.25);
         _spriteWidth = 28 * _scale + 1;
         _spriteHeight = 36 * _scale + 1;
         _pixels = new Color?[_spriteWidth * _spriteHeight];
@@ -70,8 +74,13 @@ internal sealed class RainbowScene
         if (x <= _riderX)
         {
             double distance = _riderX - x;
+            double delay = distance / (RainbowWake.TravelSpeed * _scale);
+            double strength = _wake.StrengthAt(_seconds - delay);
+            // Anchor the trail to the star even when the first exposed crest is tall.
+            double attachment = Math.Min(1, distance / (13 * _scale));
+            double amplitude = 2 * _scale + _waveBoost * strength * attachment;
             double top = _starY - 3 * _scale
-                + Math.Round(Math.Sin(distance * 0.1 / _scale - _seconds * 3) * 2 * _scale
+                + Math.Round(Math.Sin(distance * 0.1 / _scale - _seconds * 3) * amplitude
                     + Math.Min(distance * 0.035, 6 * _scale));
             double bandY = y - top;
             if (bandY >= 0 && bandY < Rainbow.Length * _scale)

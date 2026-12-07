@@ -8,7 +8,8 @@ A Kirby-inspired pink character rides a golden star through a waving rainbow and
 
 - **Animated pixel art:** a bobbing star rider with blinking eyes, a waving arm, and a seven-color rainbow trail.
 - **Continuous scenery:** dragging reveals more stars, while the rainbow extends behind the character instead of ending at the original canvas edge.
-- **Mouse zoom and pan:** zoom around the pointer and drag the scene in any direction.
+- **Momentum panning:** drag in any direction and release while moving to coast. A faster flick travels farther; pause before releasing to stop in place.
+- **Speed-sensitive rainbow:** slow drags make small ripples, while a quick flick sends a tall crest down the trail. Even a brief flick leaves a visible wave before the rainbow settles.
 - **Automatic resizing:** the scene adapts to the terminal size without resetting your zoom, pan, or animation progress.
 - **Crisp rendering:** nearest-neighbor sampling keeps the pixel-art style when zooming.
 - **Lightweight animation:** targets 30 FPS, with movement based on elapsed time rather than frame count.
@@ -44,8 +45,9 @@ dotnet run --configuration Release --no-build
 | --- | --- |
 | Mouse wheel up | Zoom in around the pointer |
 | Mouse wheel down | Zoom out around the pointer |
-| Hold left mouse button and drag | Pan in any direction |
-| Release left mouse button | Stop dragging |
+| Hold left mouse button and drag | Pan in any direction; faster motion makes taller rainbow waves |
+| Release left mouse button | Coast in the drag direction, gradually slowing to a stop |
+| Press the left mouse button or scroll while coasting | Stop the glide; scrolling also zooms around the pointer |
 | `Esc`, `Q`, or `Ctrl+C` | Exit |
 
 Zoom ranges from **0.5x to 4x**. The animation keeps running while you interact with it.
@@ -60,6 +62,8 @@ The renderer combines a small, transparent character sprite with a procedurally 
 
 A separate camera transforms screen coordinates into world coordinates. Mouse-wheel zoom keeps the world point under the pointer stationary, while dragging changes the camera offset. Terminal.Gui handles input, redraws, and terminal output.
 
+The rainbow maps drag speed to extra wave height on a logarithmic curve, ignoring tiny movements. A peak is held for 0.4 seconds, then its strength halves every 0.2 seconds unless new motion sustains it. The disturbance travels faster than the underlying ripple, so even a short flick reaches a crest instead of disappearing at a zero crossing.
+
 ## Project layout
 
 | File | Purpose |
@@ -67,6 +71,7 @@ A separate camera transforms screen coordinates into world coordinates. Mouse-wh
 | [`Program.cs`](Program.cs) | Starts the app, checks for an interactive terminal, and restores output encoding on exit |
 | [`RainbowView.cs`](RainbowView.cs) | Runs the animation timer, handles mouse and keyboard input, and draws terminal cells |
 | [`RainbowScene.cs`](RainbowScene.cs) | Draws the character and samples the continuous sky and rainbow |
+| [`RainbowWake.cs`](RainbowWake.cs) | Maps motion to wave strength and stores its history along the trail |
 | [`SceneCamera.cs`](SceneCamera.cs) | Implements pointer-centered zoom and panning |
 | [`KirbyRainbow.csproj`](KirbyRainbow.csproj) | Defines the .NET target and Terminal.Gui dependency |
 

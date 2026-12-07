@@ -16,6 +16,7 @@ internal sealed class RainbowView : Runnable
     private static readonly Rune UpperHalfBlock = new('\u2580');
     private readonly SceneCamera _camera = new();
     private readonly Stopwatch _clock = new();
+    private RainbowWake _wake = new();
     private RainbowScene? _scene;
     private Size _sceneSize;
     private object? _animationTimer;
@@ -36,8 +37,10 @@ internal sealed class RainbowView : Runnable
             _mouse = App!.Mouse;
             _mouse.UnGrabbedMouse += OnMouseUngrabbed;
             _clock.Restart();
-            _animationTimer = App.AddTimeout(TimeSpan.FromSeconds(1.0 / 30), () =>
+            _animationTimer = App.AddTimeout(TimeSpan.FromSeconds(1.0 / RainbowWake.SamplesPerSecond), () =>
             {
+                double seconds = _clock.Elapsed.TotalSeconds;
+                _wake.Record(seconds, _camera.Advance(seconds));
                 SetNeedsDraw();
                 return true;
             });
@@ -61,7 +64,10 @@ internal sealed class RainbowView : Runnable
     private void StopAnimation()
     {
         _clock.Stop();
+        _camera.StopMotion();
         StopDragging();
+        _wake = new RainbowWake();
+        _scene = null;
         if (_mouse is not null)
         {
             _mouse.UnGrabbedMouse -= OnMouseUngrabbed;
@@ -82,16 +88,22 @@ internal sealed class RainbowView : Runnable
             return base.OnMouseEvent(mouse);
         }
 
-        if (!_mouse.IsGrabbed(this))
+        if (_dragPosition.HasValue && !_mouse.IsGrabbed(this))
         {
+            _camera.StopMotion();
             _dragPosition = null;
         }
 
         if (mouse.Flags.HasFlag(MouseFlags.LeftButtonReleased))
         {
-            if (mouse.Position is { } releasePosition)
+            if (_dragPosition.HasValue)
             {
-                MoveDrag(releasePosition);
+                if (mouse.Position is { } releasePosition)
+                {
+                    MoveDrag(releasePosition);
+                }
+
+                _camera.ReleaseDrag(_clock.Elapsed.TotalSeconds);
             }
 
             StopDragging();
@@ -124,6 +136,7 @@ internal sealed class RainbowView : Runnable
                 _mouse.GrabMouse(this);
                 if (_mouse.IsGrabbed(this))
                 {
+                    _camera.BeginDrag(_clock.Elapsed.TotalSeconds);
                     _dragPosition = position;
                 }
             }
@@ -134,6 +147,7 @@ internal sealed class RainbowView : Runnable
         if (mouse.Flags.HasFlag(MouseFlags.PositionReport) && _dragPosition.HasValue)
         {
             // A button-up motion report also recovers a release lost outside the terminal.
+            _camera.StopMotion();
             StopDragging();
             return true;
         }
@@ -148,7 +162,9 @@ internal sealed class RainbowView : Runnable
             return;
         }
 
-        _camera.PanBy(position.X - previous.X, (position.Y - previous.Y) * 2);
+        double seconds = _clock.Elapsed.TotalSeconds;
+        double speed = _camera.DragBy(position.X - previous.X, (position.Y - previous.Y) * 2, seconds);
+        _wake.Record(seconds, speed);
         _dragPosition = position;
         SetNeedsDraw();
     }
@@ -164,8 +180,9 @@ internal sealed class RainbowView : Runnable
 
     private void OnMouseUngrabbed(object? sender, ViewEventArgs e)
     {
-        if (e.View == this)
+        if (e.View == this && _dragPosition.HasValue)
         {
+            _camera.StopMotion();
             _dragPosition = null;
         }
     }
@@ -193,7 +210,7 @@ internal sealed class RainbowView : Runnable
         Size sceneSize = new(width, height * 2);
         if (_scene is null || _sceneSize != sceneSize)
         {
-            _scene = new RainbowScene(sceneSize.Width, sceneSize.Height);
+            _scene = new RainbowScene(sceneSize.Width, sceneSize.Height, _wake);
             _sceneSize = sceneSize;
         }
 
